@@ -1,0 +1,26 @@
+import type { Metadata } from "next";
+import "./globals.css";
+import { Providers } from "@/components/Providers";
+
+export const metadata: Metadata = {
+  title: "Absensi Marching Band",
+  description: "Aplikasi Absensi & Registrasi Sidik Jari Marching Band",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="id">
+      <body className="bg-[#0A0A0A] text-[#F5F5F5] min-h-screen flex justify-center items-center p-0 m-0">
+        <Providers>
+          <div className="w-full max-w-md min-h-screen bg-[#0A0A0A] shadow-2xl flex flex-col border-x border-[#D4AF37]/20 relative">
+            {children}
+          </div>
+        </Providers>
+      </body>
+    </html>
+  );
+}

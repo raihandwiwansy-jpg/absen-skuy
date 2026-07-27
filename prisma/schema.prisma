@@ -1,0 +1,59 @@
+// Prisma Schema for Marching Band Attendance Application (Local Dev & Neon Compatible)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Member {
+  id          String       @id @default(cuid())
+  name        String
+  instrument  String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  credentials Credential[]
+  attendances Attendance[]
+}
+
+model Credential {
+  id           String   @id @default(cuid())
+  memberId     String
+  member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  credentialID String   @unique
+  publicKey    Bytes
+  counter      BigInt   @default(0)
+  transports   String?  // JSON or comma separated string
+  createdAt    DateTime @default(now())
+}
+
+model DailyCode {
+  id          String       @id @default(cuid())
+  code        String
+  date        String       @unique // Format: YYYY-MM-DD
+  createdAt   DateTime     @default(now())
+  attendances Attendance[]
+}
+
+model Attendance {
+  id          String    @id @default(cuid())
+  memberId    String
+  member      Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  dailyCodeId String
+  dailyCode   DailyCode @relation(fields: [dailyCodeId], references: [id], onDelete: Cascade)
+  date        String    // Format: YYYY-MM-DD
+  createdAt   DateTime  @default(now())
+
+  @@unique([memberId, date]) // Cegah dobel absen per hari
+}
