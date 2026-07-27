@@ -1,13 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-
-function getTodayString(): string {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+import { getJakartaDateString } from '@/lib/date'
 
 function generateRandomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -20,7 +13,7 @@ function generateRandomCode(): string {
 
 export async function GET() {
   try {
-    const dateStr = getTodayString()
+    const dateStr = getJakartaDateString()
     const dailyCode = await prisma.dailyCode.findUnique({
       where: { date: dateStr },
     })
@@ -40,7 +33,7 @@ export async function GET() {
 
 export async function POST() {
   try {
-    const dateStr = getTodayString()
+    const dateStr = getJakartaDateString()
     const code = generateRandomCode()
 
     const dailyCode = await prisma.dailyCode.upsert({

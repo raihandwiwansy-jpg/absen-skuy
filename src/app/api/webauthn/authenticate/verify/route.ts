@@ -2,14 +2,7 @@ import { NextResponse } from 'next/server'
 import { verifyAuthenticationResponse } from '@simplewebauthn/server'
 import { prisma } from '@/lib/prisma'
 import { getChallenge, deleteChallenge } from '@/lib/webauthnStore'
-
-function getTodayString(): string {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+import { getJakartaDateString, getJakartaTimeString } from '@/lib/date'
 
 export async function POST(req: Request) {
   try {
@@ -42,7 +35,7 @@ export async function POST(req: Request) {
       )
     }
 
-    const todayStr = getTodayString()
+    const todayStr = getJakartaDateString()
 
     const existingAttendance = await prisma.attendance.findUnique({
       where: {
@@ -87,7 +80,7 @@ export async function POST(req: Request) {
         data: { counter: BigInt(verification.authenticationInfo.newCounter) },
       })
 
-      await prisma.attendance.create({
+      const attendanceRecord = await prisma.attendance.create({
         data: {
           memberId: credential.memberId,
           dailyCodeId,
@@ -97,13 +90,15 @@ export async function POST(req: Request) {
 
       deleteChallenge(challengeKey)
 
+      const formattedTime = getJakartaTimeString(attendanceRecord.createdAt)
+
       return NextResponse.json({
         verified: true,
         message: `Absensi Berhasil! Selamat datang, ${credential.member.name} (${credential.member.instrument})`,
         member: {
           name: credential.member.name,
           instrument: credential.member.instrument,
-          time: new Date().toLocaleTimeString('id-ID'),
+          time: formattedTime,
         },
       })
     } else {

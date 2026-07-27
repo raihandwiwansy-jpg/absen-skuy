@@ -2,14 +2,7 @@ import { NextResponse } from 'next/server'
 import { generateAuthenticationOptions } from '@simplewebauthn/server'
 import { prisma } from '@/lib/prisma'
 import { setChallenge } from '@/lib/webauthnStore'
-
-function getTodayString(): string {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+import { getJakartaDateString } from '@/lib/date'
 
 export async function POST(req: Request) {
   try {
@@ -22,7 +15,7 @@ export async function POST(req: Request) {
       )
     }
 
-    const todayStr = getTodayString()
+    const todayStr = getJakartaDateString()
     const cleanCode = code.trim().toUpperCase()
 
     const dailyCode = await prisma.dailyCode.findFirst({

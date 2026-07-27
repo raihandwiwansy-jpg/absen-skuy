@@ -87,7 +87,7 @@ export default function AdminDashboardPage() {
         <div className="flex justify-between items-center">
           <div>
             <h2 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider">
-              Kode Absen Hari Ini
+              Kode Absen Hari Ini (WIB)
             </h2>
             <p className="text-[11px] text-gray-400 mt-0.5">{todayDate || 'Tanggal'}</p>
           </div>
@@ -125,6 +125,24 @@ export default function AdminDashboardPage() {
 
       {/* Navigasi Utama */}
       <div className="grid grid-cols-1 gap-4">
+        <Link
+          href="/admin/rekap"
+          className="gold-card p-5 block hover:border-[#D4AF37] transition group bg-gradient-to-r from-[#141414] to-[#1E1B0E]"
+        >
+          <div className="flex justify-between items-center">
+            <div>
+              <span className="text-2xl">📊</span>
+              <h2 className="text-base font-bold text-white group-hover:text-[#D4AF37] transition mt-2">
+                Rekap Kehadiran Anggota
+              </h2>
+              <p className="text-xs text-gray-400 mt-1">
+                Lihat daftar hadir, filter tanggal / periode 28 Jul - 17 Ags 2026, & persentase
+              </p>
+            </div>
+            <span className="text-lg text-[#D4AF37]">→</span>
+          </div>
+        </Link>
+
         <Link
           href="/admin/anggota"
           className="gold-card p-5 block hover:border-[#D4AF37] transition group"
