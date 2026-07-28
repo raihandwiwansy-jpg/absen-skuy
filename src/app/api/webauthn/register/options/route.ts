@@ -35,6 +35,7 @@ export async function POST(req: Request) {
         transports: cred.transports ? JSON.parse(cred.transports) : undefined,
       })),
       authenticatorSelection: {
+        authenticatorAttachment: 'platform',
         userVerification: 'preferred',
         residentKey: 'preferred',
       },
