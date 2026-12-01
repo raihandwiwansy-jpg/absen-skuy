@@ -50,7 +50,7 @@ export async function POST(req: Request) {
         id: cred.credentialID,
         transports: cred.transports ? JSON.parse(cred.transports) : undefined,
       })),
-      userVerification: 'preferred',
+      userVerification: 'required',
     })
 
     setChallenge(`auth_${options.challenge}`, options.challenge)

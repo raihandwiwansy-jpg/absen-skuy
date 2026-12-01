@@ -99,7 +99,8 @@ export default function AdminLoginPage() {
       </div>
 
       <div className="mt-8 text-center text-xs text-gray-500">
-        Default: Username <code className="text-[#D4AF37]">admin</code> | Password <code className="text-[#D4AF37]">adminpassword123</code>
+        Akun admin dibuat melalui seeder. Periksa konfigurasi <code className="text-[#D4AF37]">ADMIN_USERNAME</code> dan{' '}
+        <code className="text-[#D4AF37]">ADMIN_PASSWORD</code> di environment.
       </div>
     </div>
   )

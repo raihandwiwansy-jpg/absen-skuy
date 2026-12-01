@@ -1,86 +1,76 @@
 import { NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import {
   getJakartaDateString,
   getJakartaTimeString,
   getJakartaReadableDate,
-  normalizeToJakartaDateString,
 } from '@/lib/date'
+
+function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
-    const dateParam = searchParams.get('date') // e.g. '2026-07-28' or 'all'
-    const startDateParam = searchParams.get('startDate') // e.g. '2026-07-28'
-    const endDateParam = searchParams.get('endDate') // e.g. '2026-08-17'
+    const dateParam = searchParams.get('date')
+    const startDateParam = searchParams.get('startDate')
+    const endDateParam = searchParams.get('endDate')
     const instrumentParam = searchParams.get('instrument')
 
-    const totalMembersCount = await prisma.member.count()
+    if (dateParam && dateParam !== 'all' && !isValidDate(dateParam)) {
+      return NextResponse.json({ error: 'Format tanggal tidak valid.' }, { status: 400 })
+    }
 
-    let whereClause: any = {}
+    if (
+      Boolean(startDateParam) !== Boolean(endDateParam) ||
+      (startDateParam && !isValidDate(startDateParam)) ||
+      (endDateParam && !isValidDate(endDateParam)) ||
+      (startDateParam && endDateParam && startDateParam > endDateParam)
+    ) {
+      return NextResponse.json({ error: 'Rentang tanggal tidak valid.' }, { status: 400 })
+    }
 
+    const where: Prisma.AttendanceWhereInput = {}
     if (dateParam && dateParam !== 'all') {
-      whereClause.OR = [
-        { date: dateParam },
-        // Fallback audit audit: jika tanggal tersimpan dengan format ISO/UTC lama
-        {
-          createdAt: {
-            gte: new Date(`${dateParam}T00:00:00.000Z`),
-            lte: new Date(`${dateParam}T23:59:59.999Z`),
-          },
-        },
-      ]
+      where.date = dateParam
     } else if (startDateParam && endDateParam) {
-      whereClause.OR = [
-        {
-          date: {
-            gte: startDateParam,
-            lte: endDateParam,
-          },
-        },
-        {
-          createdAt: {
-            gte: new Date(`${startDateParam}T00:00:00.000Z`),
-            lte: new Date(`${endDateParam}T23:59:59.999Z`),
-          },
-        },
-      ]
+      where.date = { gte: startDateParam, lte: endDateParam }
     }
 
     if (instrumentParam && instrumentParam !== 'all') {
-      whereClause.member = {
-        instrument: instrumentParam,
-      }
+      where.member = { instrument: instrumentParam }
     }
 
-    const attendances = await prisma.attendance.findMany({
-      where: whereClause,
-      include: {
-        member: true,
-        dailyCode: true,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    })
+    const [totalMembersCount, attendances] = await Promise.all([
+      prisma.member.count({
+        where: instrumentParam && instrumentParam !== 'all'
+          ? { instrument: instrumentParam }
+          : undefined,
+      }),
+      prisma.attendance.findMany({
+        where,
+        include: {
+          member: true,
+        },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+      }),
+    ])
 
-    // Formatting data rekap
-    const records = attendances.map((att) => {
-      const jakartaDateStr = normalizeToJakartaDateString(att.date || att.createdAt)
-      return {
-        id: att.id,
-        memberId: att.memberId,
-        memberName: att.member.name,
-        instrument: att.member.instrument,
-        rawDate: jakartaDateStr,
-        formattedDate: getJakartaReadableDate(att.createdAt),
-        time: getJakartaTimeString(att.createdAt),
-        createdAt: att.createdAt.toISOString(),
-      }
-    })
-
-    // Distinct present members count in filtered result
-    const uniqueMemberIds = new Set(records.map((r) => r.memberId))
+    const records = attendances.map((attendance) => ({
+      id: attendance.id,
+      memberId: attendance.memberId,
+      memberName: attendance.member.name,
+      instrument: attendance.member.instrument,
+      rawDate: attendance.date || getJakartaDateString(attendance.createdAt),
+      formattedDate: getJakartaReadableDate(attendance.date || attendance.createdAt),
+      time: getJakartaTimeString(attendance.createdAt),
+      createdAt: attendance.createdAt.toISOString(),
+    }))
+    const uniqueMemberIds = new Set(records.map((record) => record.memberId))
 
     return NextResponse.json({
       totalMembers: totalMembersCount,
@@ -88,9 +78,10 @@ export async function GET(req: Request) {
       totalRecords: records.length,
       records,
     })
-  } catch (error: any) {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Kesalahan tidak diketahui.'
     return NextResponse.json(
-      { error: 'Gagal mengambil rekap kehadiran: ' + error.message },
+      { error: `Gagal mengambil rekap kehadiran: ${message}` },
       { status: 500 }
     )
   }

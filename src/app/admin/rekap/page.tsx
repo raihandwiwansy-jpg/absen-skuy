@@ -37,13 +37,35 @@ const INSTRUMENTS = [
   'Field Commander / Major',
 ]
 
+function getPeriodRange(mode: 'week' | 'month', anchorDate: string) {
+  const anchor = new Date(`${anchorDate}T00:00:00.000Z`)
+  let start: Date
+  let end: Date
+  if (mode === 'week') {
+    const daysSinceMonday = (anchor.getUTCDay() + 6) % 7
+    start = new Date(anchor)
+    start.setUTCDate(anchor.getUTCDate() - daysSinceMonday)
+    end = new Date(start)
+    end.setUTCDate(start.getUTCDate() + 6)
+  } else {
+    start = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), 1))
+    end = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1, 0))
+  }
+
+  return {
+    startDate: start.toISOString().slice(0, 10),
+    endDate: end.toISOString().slice(0, 10),
+  }
+}
+
 export default function AdminRekapPage() {
   const todayStr = getJakartaDateString()
-  const [filterMode, setFilterMode] = useState<'today' | 'range' | 'all' | 'custom'>('today')
+  const [filterMode, setFilterMode] = useState<'day' | 'week' | 'month' | 'custom' | 'all'>('day')
   const [selectedDate, setSelectedDate] = useState<string>(todayStr)
-  const [startDate, setStartDate] = useState<string>('2026-07-28')
-  const [endDate, setEndDate] = useState<string>('2026-08-17')
+  const [startDate, setStartDate] = useState<string>(todayStr)
+  const [endDate, setEndDate] = useState<string>(todayStr)
   const [selectedInstrument, setSelectedInstrument] = useState<string>('Semua Seksi')
+  const [error, setError] = useState<string>('')
 
   const [rekap, setRekap] = useState<RekapData>({
     totalMembers: 0,
@@ -53,61 +75,95 @@ export default function AdminRekapPage() {
   })
   const [loading, setLoading] = useState<boolean>(true)
 
-  const fetchRekap = async () => {
-    setLoading(true)
-    try {
-      let url = '/api/attendance/rekap?'
-
-      if (filterMode === 'today') {
-        url += `date=${todayStr}`
-      } else if (filterMode === 'range') {
-        url += `startDate=2026-07-28&endDate=2026-08-17`
-      } else if (filterMode === 'custom') {
-        if (startDate && endDate) {
-          url += `startDate=${startDate}&endDate=${endDate}`
-        } else if (selectedDate) {
-          url += `date=${selectedDate}`
-        }
-      } else {
-        url += `date=all`
-      }
-
-      if (selectedInstrument !== 'Semua Seksi') {
-        url += `&instrument=${encodeURIComponent(selectedInstrument)}`
-      }
-
-      const res = await fetch(url)
-      const data = await res.json()
-      if (res.ok) {
-        setRekap(data)
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   useEffect(() => {
-    fetchRekap()
+    const controller = new AbortController()
+    const loadRekap = async () => {
+      setLoading(true)
+      setError('')
+      if (filterMode === 'custom' && (!startDate || !endDate || startDate > endDate)) {
+        setError('Pilih rentang tanggal yang valid.')
+        setLoading(false)
+        return
+      }
+
+      try {
+        const params = new URLSearchParams()
+        if (filterMode === 'day') {
+          params.set('date', selectedDate)
+        } else if (filterMode === 'week' || filterMode === 'month') {
+          const range = getPeriodRange(filterMode, selectedDate)
+          params.set('startDate', range.startDate)
+          params.set('endDate', range.endDate)
+        } else if (filterMode === 'custom') {
+          params.set('startDate', startDate)
+          params.set('endDate', endDate)
+        } else {
+          params.set('date', 'all')
+        }
+
+        if (selectedInstrument !== 'Semua Seksi') {
+          params.set('instrument', selectedInstrument)
+        }
+
+        const response = await fetch(`/api/attendance/rekap?${params}`, {
+          signal: controller.signal,
+        })
+        const data = await response.json()
+        if (!response.ok) {
+          throw new Error(data.error || 'Gagal memuat rekap kehadiran.')
+        }
+        setRekap(data)
+      } catch (loadError) {
+        if (loadError instanceof Error && loadError.name === 'AbortError') return
+        setError(loadError instanceof Error ? loadError.message : 'Gagal memuat rekap kehadiran.')
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+
+    loadRekap()
+    return () => controller.abort()
   }, [filterMode, selectedDate, startDate, endDate, selectedInstrument])
+
+  const periodRange = filterMode === 'week' || filterMode === 'month'
+    ? getPeriodRange(filterMode, selectedDate)
+    : null
+  const periodLabel = filterMode === 'day'
+    ? `Tanggal ${selectedDate}`
+    : filterMode === 'week'
+      ? `Minggu ${periodRange?.startDate} sampai ${periodRange?.endDate}`
+      : filterMode === 'month'
+        ? new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+            .format(new Date(`${selectedDate}T00:00:00.000Z`))
+        : filterMode === 'custom'
+          ? `${startDate} sampai ${endDate}`
+          : 'Semua riwayat'
 
   const percentage = rekap.totalMembers > 0
     ? Math.round((rekap.totalPresent / rekap.totalMembers) * 100)
     : 0
 
   return (
-    <div className="flex-1 flex flex-col p-4 md:p-6 space-y-6 max-w-4xl mx-auto w-full">
+    <div id="attendance-report" className="flex-1 flex flex-col p-4 md:p-6 space-y-6 max-w-4xl mx-auto w-full">
       {/* Header */}
       <header className="flex justify-between items-center pb-4 border-b border-[#D4AF37]/20">
         <div>
-          <Link href="/admin/dashboard" className="text-xs text-[#D4AF37] hover:underline mb-1 inline-block">
+          <Link href="/admin/dashboard" className="screen-only text-xs text-[#D4AF37] hover:underline mb-1 inline-block">
             ← Kembali ke Dashboard
           </Link>
           <h1 className="text-xl md:text-2xl font-bold gold-gradient-text">
             Rekap Kehadiran Anggota
           </h1>
+          <p className="print-only hidden text-sm text-gray-700">Periode: {periodLabel}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          disabled={loading || Boolean(error) || rekap.records.length === 0}
+          className="screen-only px-4 py-2 gold-button rounded-lg text-xs font-bold disabled:opacity-50"
+        >
+          Cetak / Simpan PDF
+        </button>
       </header>
 
       {/* Summary Card Indikator */}
@@ -138,22 +194,23 @@ export default function AdminRekapPage() {
       </div>
 
       {/* Filter Controls */}
-      <div className="gold-card p-4 space-y-4">
+      <div className="gold-card p-4 space-y-4 screen-only">
         <h2 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider">
           Filter & Periode
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 screen-only">
           {/* Dropdown Mode Filter */}
           <div>
             <label className="block text-xs text-gray-300 mb-1">Periode Waktu</label>
             <select
               value={filterMode}
-              onChange={(e: any) => setFilterMode(e.target.value)}
+              onChange={(e) => setFilterMode(e.target.value as typeof filterMode)}
               className="w-full px-3 py-2 gold-input text-xs bg-[#1E1E1E]"
             >
-              <option value="today">Hari Ini ({todayStr})</option>
-              <option value="range">Periode TC / Lomba (28 Jul - 17 Ags 2026)</option>
+              <option value="day">Per Hari</option>
+              <option value="week">Per Minggu</option>
+              <option value="month">Per Bulan</option>
               <option value="custom">Rentang Tanggal Custom</option>
               <option value="all">Semua Riwayat (Tanpa Filter)</option>
             </select>
@@ -176,7 +233,29 @@ export default function AdminRekapPage() {
           </div>
         </div>
 
-        {/* Datepicker Custom jika mode custom */}
+        {(filterMode === 'day' || filterMode === 'week' || filterMode === 'month') && (
+          <div className="screen-only">
+            <label htmlFor="period-date" className="block text-[11px] text-gray-400 mb-1">
+              {filterMode === 'day' ? 'Pilih tanggal' : filterMode === 'week' ? 'Pilih tanggal dalam minggu' : 'Pilih bulan'}
+            </label>
+            <input
+              id="period-date"
+              type={filterMode === 'month' ? 'month' : 'date'}
+              value={filterMode === 'month' ? selectedDate.slice(0, 7) : selectedDate}
+              onChange={(event) => {
+                const value = event.target.value
+                if (!value) return
+                setSelectedDate(filterMode === 'month' ? `${value}-01` : value)
+              }}
+              max={filterMode === 'month' ? undefined : todayStr}
+              className="w-full px-3 py-1.5 gold-input text-xs"
+            />
+            {filterMode === 'day' && (
+              <p className="mt-1 text-[10px] text-gray-500">Hari ini: {todayStr}</p>
+            )}
+          </div>
+        )}
+
         {filterMode === 'custom' && (
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-800">
             <div>
@@ -184,6 +263,7 @@ export default function AdminRekapPage() {
               <input
                 type="date"
                 value={startDate}
+                max={endDate || undefined}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="w-full px-3 py-1.5 gold-input text-xs"
               />
@@ -193,6 +273,7 @@ export default function AdminRekapPage() {
               <input
                 type="date"
                 value={endDate}
+                min={startDate || undefined}
                 onChange={(e) => setEndDate(e.target.value)}
                 className="w-full px-3 py-1.5 gold-input text-xs"
               />
@@ -202,6 +283,11 @@ export default function AdminRekapPage() {
       </div>
 
       {/* Content Section */}
+      {error && (
+        <div role="alert" className="rounded-lg border border-red-500/50 bg-red-950/70 p-3 text-sm text-red-200">
+          {error}
+        </div>
+      )}
       {loading ? (
         <div className="text-center py-12">
           <p className="text-[#D4AF37] animate-pulse text-sm">Memuat data rekap...</p>
@@ -217,7 +303,7 @@ export default function AdminRekapPage() {
       ) : (
         <>
           {/* MOBILE VIEW (Card List Layout) */}
-          <div className="block md:hidden space-y-3">
+          <div className="screen-only block md:hidden space-y-3">
             <div className="flex justify-between items-center px-1">
               <span className="text-xs font-bold text-[#D4AF37]">
                 Daftar Absen ({rekap.records.length} Catatan)
@@ -250,7 +336,7 @@ export default function AdminRekapPage() {
           </div>
 
           {/* DESKTOP VIEW (Table Layout) */}
-          <div className="hidden md:block gold-card overflow-hidden">
+          <div className="desktop-report-table hidden md:block gold-card overflow-hidden">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#1E1E1E] text-[#D4AF37] border-b border-[#D4AF37]/30 uppercase text-[11px] font-bold">
                 <tr>

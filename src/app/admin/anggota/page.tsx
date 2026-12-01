@@ -43,11 +43,14 @@ export default function AdminAnggotaPage() {
     try {
       const res = await fetch('/api/members')
       const data = await res.json()
-      if (Array.isArray(data)) {
-        setMembers(data)
-      }
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat daftar anggota.')
+      if (!Array.isArray(data)) throw new Error('Format data anggota tidak valid.')
+      setMembers(data)
     } catch (err) {
-      console.error(err)
+      setMessage({
+        text: err instanceof Error ? err.message : 'Gagal memuat daftar anggota.',
+        isError: true,
+      })
     }
   }
 
@@ -78,8 +81,11 @@ export default function AdminAnggotaPage() {
       } else {
         setMessage({ text: data.error || 'Gagal menambah anggota', isError: true })
       }
-    } catch (err: any) {
-      setMessage({ text: 'Terjadi kesalahan server.', isError: true })
+    } catch (err) {
+      setMessage({
+        text: err instanceof Error ? err.message : 'Terjadi kesalahan server.',
+        isError: true,
+      })
     } finally {
       setLoading(false)
     }
@@ -90,6 +96,14 @@ export default function AdminAnggotaPage() {
     setMessage(null)
 
     try {
+      if (!window.isSecureContext && window.location.hostname !== 'localhost') {
+        throw new Error('Pendaftaran passkey memerlukan koneksi HTTPS.')
+      }
+
+      if (!window.PublicKeyCredential || !navigator.credentials) {
+        throw new Error('Browser ini belum mendukung passkey. Coba gunakan Safari versi terbaru.')
+      }
+
       // 1. Get options from server
       const optRes = await fetch('/api/webauthn/register/options', {
         method: 'POST',
@@ -107,11 +121,11 @@ export default function AdminAnggotaPage() {
       let attResp
       try {
         attResp = await startRegistration({ optionsJSON: options })
-      } catch (error: any) {
-        if (error.name === 'NotAllowedError') {
-          throw new Error('Proses registrasi biometrik dibatalkan oleh pengguna.')
+      } catch (registrationError) {
+        if (registrationError instanceof Error && registrationError.name === 'NotAllowedError') {
+          throw new Error('Proses pendaftaran passkey dibatalkan oleh pengguna.')
         }
-        throw error
+        throw registrationError
       }
 
       // 3. Send response to server for verification
@@ -124,13 +138,16 @@ export default function AdminAnggotaPage() {
       const verifyData = await verifyRes.json()
 
       if (verifyRes.ok && verifyData.verified) {
-        setMessage({ text: `Sidik Jari / Passkey untuk "${memberName}" berhasil terdaftar!` })
+        setMessage({ text: `Passkey untuk "${memberName}" berhasil terdaftar!` })
         fetchMembers()
       } else {
         throw new Error(verifyData.error || 'Verifikasi sidik jari gagal.')
       }
-    } catch (err: any) {
-      setMessage({ text: err.message || 'Gagal mentrigger sidik jari.', isError: true })
+    } catch (err) {
+      setMessage({
+        text: err instanceof Error ? err.message : 'Gagal mendaftarkan passkey.',
+        isError: true,
+      })
     } finally {
       setRegisteringId(null)
     }
@@ -228,7 +245,7 @@ export default function AdminAnggotaPage() {
                     {hasBio ? (
                       <span className="px-2 py-1 bg-emerald-950 border border-emerald-500/50 text-emerald-400 text-[10px] font-bold rounded-lg flex items-center space-x-1">
                         <span>✓</span>
-                        <span>Sidik Jari Aktif</span>
+                        <span>Passkey Aktif</span>
                       </span>
                     ) : (
                       <span className="px-2 py-1 bg-yellow-950/50 border border-yellow-600/30 text-yellow-500 text-[10px] font-bold rounded-lg">
@@ -247,15 +264,18 @@ export default function AdminAnggotaPage() {
                       : 'gold-button'
                   } disabled:opacity-50`}
                 >
-                  <span>👆</span>
+                  <span>🔐</span>
                   <span>
                     {isReg
-                      ? 'Menunggu Sidik Jari Device...'
+                      ? 'Menunggu verifikasi perangkat...'
                       : hasBio
-                      ? 'Daftarkan Sidik Jari Tambahan'
-                      : 'Daftarkan Sidik Jari'}
+                      ? 'Daftarkan Passkey Tambahan'
+                      : 'Daftarkan Passkey'}
                   </span>
                 </button>
+                <p className="text-[11px] text-gray-500">
+                  Gunakan Face ID, Touch ID, atau kode sandi perangkat yang mendukung passkey.
+                </p>
               </div>
             )
           })

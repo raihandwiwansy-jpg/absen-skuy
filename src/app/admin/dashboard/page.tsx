@@ -12,6 +12,7 @@ export default function AdminDashboardPage() {
   const [todayDate, setTodayDate] = useState<string>('')
   const [codeLoading, setCodeLoading] = useState<boolean>(false)
   const [copied, setCopied] = useState<boolean>(false)
+  const [error, setError] = useState<string>('')
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -23,10 +24,11 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch('/api/daily-code')
       const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat kode harian.')
       setTodayDate(data.date)
       setDailyCode(data.code)
-    } catch (err) {
-      console.error(err)
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Gagal memuat kode harian.')
     }
   }
 
@@ -38,22 +40,29 @@ export default function AdminDashboardPage() {
 
   const handleGenerateCode = async () => {
     setCodeLoading(true)
+    setError('')
     try {
       const res = await fetch('/api/daily-code', { method: 'POST' })
       const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Gagal membuat kode harian.')
+      setTodayDate(data.date)
       setDailyCode(data.code)
-    } catch (err) {
-      console.error(err)
+    } catch (generateError) {
+      setError(generateError instanceof Error ? generateError.message : 'Gagal membuat kode harian.')
     } finally {
       setCodeLoading(false)
     }
   }
 
-  const copyToClipboard = () => {
+  const copyToClipboard = async () => {
     if (dailyCode) {
-      navigator.clipboard.writeText(dailyCode)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      try {
+        await navigator.clipboard.writeText(dailyCode)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 2000)
+      } catch {
+        setError('Browser tidak mengizinkan penyalinan kode. Salin kode secara manual.')
+      }
     }
   }
 
@@ -81,6 +90,12 @@ export default function AdminDashboardPage() {
           Keluar
         </button>
       </header>
+
+      {error && (
+        <div role="alert" className="p-3 bg-red-950/80 border border-red-500/50 rounded-lg text-red-200 text-xs">
+          {error}
+        </div>
+      )}
 
       {/* Widget Generator Kode Harian */}
       <div className="gold-card p-5 space-y-4">
@@ -136,7 +151,7 @@ export default function AdminDashboardPage() {
                 Rekap Kehadiran Anggota
               </h2>
               <p className="text-xs text-gray-400 mt-1">
-                Lihat daftar hadir, filter tanggal / periode 28 Jul - 17 Ags 2026, & persentase
+                Lihat daftar hadir per hari, minggu, bulan, atau rentang tanggal dan simpan PDF
               </p>
             </div>
             <span className="text-lg text-[#D4AF37]">→</span>
@@ -154,7 +169,7 @@ export default function AdminDashboardPage() {
                 Manajemen & Registrasi Anggota
               </h2>
               <p className="text-xs text-gray-400 mt-1">
-                Tambah anggota baru & daftarkan Biometrik/Sidik Jari (WebAuthn)
+                Tambah anggota baru & daftarkan passkey (Face ID, Touch ID, atau kunci layar)
               </p>
             </div>
             <span className="text-lg text-[#D4AF37]">→</span>

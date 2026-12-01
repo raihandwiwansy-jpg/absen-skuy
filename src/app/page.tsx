@@ -25,6 +25,14 @@ export default function HomePage() {
     setLoading(true)
 
     try {
+      if (!window.isSecureContext && window.location.hostname !== 'localhost') {
+        throw new Error('Absensi biometrik memerlukan koneksi HTTPS. Buka situs melalui Safari dengan alamat HTTPS.')
+      }
+
+      if (!window.PublicKeyCredential || !navigator.credentials) {
+        throw new Error('Perangkat atau browser ini belum mendukung passkey. Coba gunakan Safari versi terbaru.')
+      }
+
       // 1. Validate Daily Code & Get Auth Options
       const optionsRes = await fetch('/api/webauthn/authenticate/options', {
         method: 'POST',
@@ -42,8 +50,8 @@ export default function HomePage() {
       let authResp
       try {
         authResp = await startAuthentication({ optionsJSON: optionsData.options })
-      } catch (err: any) {
-        if (err.name === 'NotAllowedError') {
+      } catch (err) {
+        if (err instanceof Error && err.name === 'NotAllowedError') {
           throw new Error('Proses absensi biometrik dibatalkan oleh pengguna.')
         }
         throw err
@@ -68,8 +76,8 @@ export default function HomePage() {
       } else {
         throw new Error(verifyData.error || 'Absensi gagal.')
       }
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan sistem.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Terjadi kesalahan sistem.')
     } finally {
       setLoading(false)
     }
@@ -95,13 +103,13 @@ export default function HomePage() {
       <div className="my-auto space-y-6">
         <div className="text-center space-y-2">
           <div className="w-20 h-20 bg-[#D4AF37]/10 border-2 border-[#D4AF37] rounded-full flex items-center justify-center mx-auto shadow-[0_0_25px_rgba(212,175,55,0.3)]">
-            <span className="text-4xl">👆</span>
+            <span className="text-4xl">🔐</span>
           </div>
           <h1 className="text-2xl font-extrabold gold-gradient-text">
             Absensi Biometrik
           </h1>
           <p className="text-xs text-gray-400">
-            Masukkan kode harian dan ketuk tombol untuk scan sidik jari
+            Masukkan kode harian lalu verifikasi dengan Face ID, Touch ID, atau kode sandi perangkat
           </p>
         </div>
 
@@ -152,7 +160,7 @@ export default function HomePage() {
                 disabled={loading || !code.trim()}
                 className="w-full py-4 px-4 gold-button rounded-xl text-sm font-extrabold flex items-center justify-center space-x-2 disabled:opacity-50"
               >
-                <span>{loading ? 'Menunggu Sidik Jari...' : '👆 Scan Sidik Jari & Absen'}</span>
+                <span>{loading ? 'Menunggu verifikasi perangkat...' : '🔐 Verifikasi & Absen'}</span>
               </button>
             </form>
           </div>
@@ -161,7 +169,7 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="text-center text-[11px] text-gray-500 pt-4 border-t border-gray-900">
-        Aplikasi Absensi Marching Band © {new Date().getFullYear()} • Secure WebAuthn
+        Aplikasi Absensi Marching Band © {new Date().getFullYear()} • Passkey aman dengan WebAuthn
       </footer>
     </div>
   )
